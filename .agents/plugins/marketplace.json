@@ -1,0 +1,20 @@
+{
+  "name": "experiment-tools",
+  "interface": {
+    "displayName": "Experiment Tools"
+  },
+  "plugins": [
+    {
+      "name": "experiment-board",
+      "source": {
+        "source": "local",
+        "path": "./plugins/experiment-board"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

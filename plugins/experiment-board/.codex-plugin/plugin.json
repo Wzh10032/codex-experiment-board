@@ -1,0 +1,26 @@
+{
+  "name": "experiment-board",
+  "version": "1.0.0",
+  "description": "在 Codex 侧栏查看后台实验、GPU 占用、训练曲线和预计完成时间，双击任务返回发起对话。",
+  "author": {
+    "name": "Experiment Board contributors"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/Wzh10032/codex-experiment-board",
+  "repository": "https://github.com/Wzh10032/codex-experiment-board",
+  "mcpServers": "./.mcp.json",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "实验看板",
+    "shortDescription": "后台实验、GPU 与训练曲线",
+    "longDescription": "各对话共用本机看板。可手动添加任务，配置 SSH 别名后仅在点击查询时读取远程 Linux 主机。",
+    "developerName": "Experiment Board contributors",
+    "category": "Productivity",
+    "brandColor": "#007F74",
+    "composerIcon": "./assets/board.svg",
+    "logo": "./assets/board.svg",
+    "defaultPrompt": [
+      "打开实验看板"
+    ]
+  }
+}
