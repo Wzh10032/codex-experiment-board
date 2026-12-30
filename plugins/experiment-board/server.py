@@ -21,7 +21,7 @@ URI = "ui://experiment-board/v1/board.html"
 MIME = "text/html;profile=mcp-app"
 ICON = {"src": "data:image/svg+xml;base64," + base64.b64encode(
     (HERE / "assets/board.svg").read_bytes()).decode(), "mimeType": "image/svg+xml"}
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 RESOURCES = {URI: {"name": "实验看板", "uri": URI, "mimeType": MIME, "icons": [ICON]}}
 
 
@@ -70,7 +70,7 @@ TOOLS = [
          THREAD_FIELDS, ["key", "threadId"]),
     tool("board_open_thread", "打开发起对话", "只在用户操作任务卡片时，打开该任务已关联的本机 Codex 对话。",
          THREAD_FIELDS, ["key", "threadId"]),
-    tool("board_query", "立即查询", "仅供面板按钮调用。通过 SSH 只读查询已配置的服务器 上的本人实验、每张 GPU 的占用情况和占用账号各一次，更新本机快照。"),
+    tool("board_query", "立即查询", "仅供面板按钮调用。通过 SSH 只读连接已配置的服务器，每隔 2 秒采样一次 GPU 负载，共 10 次。最后核实占用账号、读取本人实验并更新本机快照。"),
     tool("board_add", "补充实验", "向本机实验看板添加手动任务，不执行任务。",
          {"name": {"type": "string", "maxLength": 64}, "place": {"type": "string", "maxLength": 63},
           "minutes": {"type": "integer", "minimum": 0, "maximum": 525600},

@@ -11,7 +11,8 @@ const app = file("panel.html").replace('<script src="./panel.js"></script>', () 
 const stamp = Date.parse("2025-05-06T06:20:00Z") / 1000;
 const devices = (alias,loads) => ({
   id: alias, stamp, gpuOK:true, devices:loads.map(([owner,mem,util],index)=>({
-    owner, index, used:mem*256, total:25600, util,
+    owner, index, used:mem*256, total:25600, util, used_samples:10, util_samples:10,
+    last_used:mem ? (mem+2)*256 : 0, last_util:util ? util-4 : 0,
     users: owner==="idle" ? [] : [{name:owner==="own"?"demo_alex":"demo_blair",mine:owner==="own"}]
   }))
 });
@@ -103,8 +104,13 @@ async function test(){
       await at(i,"#refresh").click();
       await at(i,".machine").first().waitFor();
       assert.equal(await at(i,".socket").count(),12);
+      assert.match(await at(i,".machine-head").innerText(),/10 次均值/);
+      const load=at(i,'[data-gpu="atlas/0"]');
+      assert.match(await load.getAttribute("style"),/72\.0000%/);
+      assert.match(await load.getAttribute("aria-label"),/末次.*88%/);
       if(i){
         await at(i,'[data-gauge="util"]').click();
+        assert.match(await load.getAttribute("style"),/92\.0000%/);
         await at(i,"#sort").selectOption("recent");
       }
       const card=at(i,"details.card").first();
@@ -123,7 +129,11 @@ async function test(){
       await page.screenshot({path:path.join(root,"docs/preview.png"),clip:box,animations:"disabled"});
     }
     await at(0,'[data-gpu="atlas/3"]').hover();
-    assert.match(await at(0,".gpu-tip").innerText(),/demo_blair/);
+    const tip=await at(0,".gpu-tip").innerText();
+    assert.match(tip,/demo_blair/);
+    assert.match(tip,/均值.*36%.*62%/);
+    assert.match(tip,/末次.*58%/);
+    assert.match(tip,/10 次有效.*间隔 2 秒/);
     const first=at(0,"details.card").first();
     await first.locator(".task-info summary").click();
     await first.locator(".origin").waitFor();

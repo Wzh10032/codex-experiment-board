@@ -1,6 +1,6 @@
 {
   "name": "experiment-board",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "在 Codex 侧栏查看后台实验、GPU 占用、训练曲线和预计完成时间，双击任务返回发起对话。",
   "author": {
     "name": "Experiment Board contributors"

@@ -49,11 +49,23 @@ const gpuTips=new Map();
 const gpuLabels={own:"我的",other:"他人",shared:"共用",idle:"空闲",unknown:"待核实"};
 const percent=value=>value==null?"—":value>0 && value<.1?"<0.1%":Number(value.toFixed(1))+"%";
 const gib=mib=>mib==null?"—":Number((mib/1024).toFixed(1))+"";
+function gpuReadout(d,memory,util){
+  const summary="显存 "+gib(d.used)+" / "+gib(d.total)+" GiB · "+percent(memory)+"　利用率 "+percent(util);
+  if(d.used_samples==null || d.util_samples==null)return [summary];
+  const counts=d.used_samples===10 && d.util_samples===10?"10 次有效":
+    "有效样本 · 显存 "+d.used_samples+"/10 · 利用率 "+d.util_samples+"/10";
+  return ["均值　"+summary,
+    "末次　显存 "+gib(d.last_used)+" GiB　利用率 "+percent(d.last_util),
+    counts+" · 间隔 2 秒"];
+}
 function machines(){
   gpuTips.clear();
   const rows=data.active.concat(data.services).filter(r=>!r.manual && !unknown(r));
   const used=new Set(rows.flatMap(r=>r.cards.map(c=>r.server+"/"+c)));
   const totals={own:0,other:0,shared:0,idle:0,unknown:0};
+  const readings=data.servers.flatMap(h=>h.error?[]:h.devices || []);
+  const averaged=readings.length && readings.every(d=>d.used_samples!=null && d.util_samples!=null);
+  const subtitle=averaged?(readings.every(d=>d.used_samples===10 && d.util_samples===10)?"10 次均值":"有效样本均值"):"";
   const servers=data.servers.map(h=>{
     const off=!!h.error || !h.stamp;
     const slots=h.devices || [];
@@ -70,12 +82,11 @@ function machines(){
       const occupied=["own","other","shared"].includes(owner);
       const users=d?.users || [];
       const status=occupied && !users.length?"用户名待核实":gpuLabels[owner];
-      const details=off?"服务器未连接":
-        "显存 "+gib(d.used)+" / "+gib(d.total)+" GiB · "+percent(memory)+"　利用率 "+percent(util);
+      const details=off?["服务器未连接"]:gpuReadout(d,memory,util);
       const note=d?.partial && users.length?"部分进程的用户名待核实":
         owner==="shared"?"填充表示整卡负载":filterable?"点击筛选我的任务":"";
       const accounts=users.map(u=>u.name+(u.mine?"（我）":"")).join("、");
-      const label=[name,status,accounts,details,note].filter(Boolean).join(" · ");
+      const label=[name,status,accounts,...details,note].filter(Boolean).join(" · ");
       gpuTips.set(key,{name,status,users,details,note});
       const selected=filterable && cardFilter===key;
       const attrs='class="socket '+owner+(selected?' picked':'')+(level==null?' unmeasured':'')+'" '+
@@ -93,7 +104,7 @@ function machines(){
     return '<span><i class="swatch '+key+'"></i>'+label+' <b>'+count+'</b></span>';
   }).join("");
   const metric=(key,text)=>'<button data-gauge="'+key+'" aria-pressed="'+(gpuMetric===key)+'">'+text+'</button>';
-  $("machines").innerHTML='<div class="machine-head"><b>GPU 占用</b><div class="gpu-mode" role="group" aria-label="填充比例">'+
+  $("machines").innerHTML='<div class="machine-head"><span class="row"><b>GPU 占用</b>'+subtitle+'</span><div class="gpu-mode" role="group" aria-label="填充比例">'+
     metric("memory","显存占比")+metric("util","GPU 利用率")+'</div></div>'+servers.join("")+
     '<div class="gpu-legend">'+legend+'</div>'+
     '<div class="gpu-tip" aria-hidden="true" hidden></div>';
@@ -108,7 +119,8 @@ function showGPU(e){
     esc(u.name)+(u.mine?"（我）":"")+'</span>').join("");
   tip.innerHTML='<div class="between"><b>'+esc(name)+'</b><div class="gpu-accounts">'+
     (accounts || esc(status))+'</div></div>'+
-    '<div>'+esc(details)+'</div>'+(note?'<small>'+esc(note)+'</small>':"");
+    details.slice(0,2).map(line=>'<div>'+esc(line)+'</div>').join("")+
+    '<small>'+esc([details[2],note].filter(Boolean).join(" · "))+'</small>';
   tip.hidden=false;
 }
 function hideGPU(){
@@ -416,7 +428,7 @@ function item(r){
 }
 function updateHeader(){
   const stamp=data?.stamp?time(data.stamp,true):"暂无快照";
-  $("sync").textContent=fetching?"正在查询服务器…":data?.stamp?"上次查询 "+stamp:"尚未成功查询";
+  $("sync").textContent=fetching?"GPU 采样 10 次 · 间隔 2 秒":data?.stamp?"上次查询 "+stamp:"尚未成功查询";
   $("queryLabel").textContent=fetching?"查询中…":"立即查询";
   $("refresh").setAttribute("aria-busy",String(fetching));
   const configured=!!data?.settings?.length;
@@ -498,7 +510,7 @@ function rpc(method,params={}){
     const timer=setTimeout(()=>{
       pending.delete(id);
       reject(new Error("未收到插件响应，请重新打开看板查看快照。"));
-    },params.name==="board_query"?60000:15000);
+    },params.name==="board_query"?110000:15000);
     pending.set(id,{resolve,reject,timer});
     post({method,params,id});
   });
@@ -619,7 +631,7 @@ async function connect(){
   if(window.parent===window)return failure(new Error("请从 Codex 对话的插件入口打开实验看板。"));
   try{
     const reply=await rpc("ui/initialize",{protocolVersion:"2026-01-26",
-      appInfo:{name:"experiment-board",version:"1.0.0"},appCapabilities:{availableDisplayModes:["inline","fullscreen"]}});
+      appInfo:{name:"experiment-board",version:"1.1.0"},appCapabilities:{availableDisplayModes:["inline","fullscreen"]}});
     theme(reply.hostContext);
     bridgeReady=true;
     $("settings").hidden=$("refresh").hidden=$("add").hidden=$("shared").hidden=false;

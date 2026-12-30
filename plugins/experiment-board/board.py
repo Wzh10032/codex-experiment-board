@@ -74,7 +74,7 @@ def probe(host, outputs, previous):
     source = SAMPLER + f"\nprint(json.dumps(sample(*json.loads({payload!r})), allow_nan=False))\n"
     try:
         proc = subprocess.run(ssh, input=source, encoding="utf-8", errors="replace",
-                              capture_output=True, timeout=20)
+                              capture_output=True, timeout=45)
     except subprocess.TimeoutExpired:
         return None, "SSH 超时"
     except OSError:
@@ -296,9 +296,16 @@ def device_summary(devices, *, include_users=False):
         if owner not in ("own", "other", "shared", "idle"):
             owner = "unknown"
         row = dict(index=d["index"], owner=owner, partial=d.get("partial") is True)
-        for field in ("used", "total", "util"):
+        for field in ("used", "total", "util", "last_used", "last_util"):
             value = d.get(field)
-            row[field] = value if type(value) is int and 0 <= value <= (100 if field == "util" else 10**7) else None
+            limit = 100 if field.endswith("util") else 10**7
+            types = (int, float) if field in ("used", "util") else (int,)
+            row[field] = value if type(value) in types and 0 <= value <= limit else None
+        # Absence of counts identifies a single reading from an older version.
+        for field in ("used_samples", "util_samples"):
+            count = d.get(field)
+            if type(count) is int and 0 <= count <= 10:
+                row[field] = count
         if include_users and owner in ("own", "other", "shared") and isinstance(d.get("users"), list):
             row["users"] = [dict(name=u["name"], mine=u.get("mine") is True) for u in d["users"]
                             if isinstance(u, dict) and isinstance(u.get("name"), str)

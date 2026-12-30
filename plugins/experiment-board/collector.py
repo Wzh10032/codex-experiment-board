@@ -31,8 +31,8 @@ PHASES = {"train": "训练", "eval": "评测", "evaluation": "评测", "training
           "compare": "对比"}
 
 
-def command(*args):
-    return subprocess.check_output(args, timeout=6, text=True, errors="replace",
+def command(*args, timeout=6):
+    return subprocess.check_output(args, timeout=timeout, text=True, errors="replace",
                                    stderr=subprocess.DEVNULL).splitlines()
 
 
@@ -85,28 +85,83 @@ def gpu_username(uid):
     return name if re.fullmatch(r"[\w.][\w.@+-]{0,126}\$?", name) else None
 
 
+GPU_SAMPLES = 10
+GPU_INTERVAL = 2
+CSV = "--format=csv,noheader,nounits"
+
+
+def gpu_reading():
+    """One driver call measures every card. Keep UUIDs on the host."""
+    query = "--query-gpu=index,uuid,name,memory.used,memory.total,utilization.gpu"
+    cards = {}
+    for line in command("nvidia-smi", query, CSV, timeout=GPU_INTERVAL):
+        fields = [part.strip() for part in line.split(",")]
+        if len(fields) < 6:
+            continue
+        index, uuid = gpu_number(fields[0]), fields[1]
+        if index is None or not uuid or uuid == "N/A":
+            continue
+        used, total, util = fields[-3:]
+        used, total = gpu_number(used), gpu_number(total) or None
+        if total is None or (used is not None and used > total):
+            used = None
+        cards[uuid] = dict(index=index, used=used, total=total, util=gpu_number(util, 100))
+    return cards
+
+
+def gpu_window():
+    """Schedule starts two seconds apart, including driver runtime in each gap."""
+    history = defaultdict(list)
+    devices = {}
+    current = {}
+    for n in range(GPU_SAMPLES):
+        if n:
+            time.sleep(max(0, next_start - time.monotonic()))
+        next_start = time.monotonic() + GPU_INTERVAL
+        try:
+            current = gpu_reading()
+        except FileNotFoundError:
+            current = {}
+            break  # CPU-only hosts do not need to wait for a missing executable.
+        except (OSError, subprocess.SubprocessError):
+            current = {}
+        for uuid, row in current.items():
+            history[uuid].append(row)
+            devices[row["index"]] = uuid
+
+    result = {}
+    for index, uuid in devices.items():
+        rows = history[uuid]
+        if rows[-1]["index"] != index:
+            continue  # A card moved to another slot during the query.
+        # Do not infer that a GPU is idle from an old or averaged reading.
+        last = current.get(uuid, {})
+        total = next((r["total"] for r in reversed(rows) if r["total"]), None)
+        used = [r["used"] for r in rows if r["used"] is not None and r["total"] == total]
+        util = [r["util"] for r in rows if r["util"] is not None]
+        result[uuid] = dict(index=index, total=total,
+                            used=sum(used) / len(used) if used else None,
+                            util=sum(util) / len(util) if util else None,
+                            used_samples=len(used), util_samples=len(util),
+                            last_used=last.get("used"), last_util=last.get("util"))
+    return result
+
+
 def quiet_gpu(device):
     # Allow a small driver baseline only with zero utilization and no clients.
-    return (device["util"] == 0 and device["used"] is not None and
-            device["used"] <= 64 and device["total"] is not None)
+    return (device["last_util"] == 0 and device["last_used"] is not None and
+            device["last_used"] <= 64 and device["total"] is not None)
 
 
 def gpu_map():
-    """Return own process bindings and per-GPU accounts without foreign process details."""
-    flags = "--format=csv,noheader,nounits"
-    devices, clients = {}, defaultdict(list)
-    try:
-        for line in command("nvidia-smi", "--query-gpu=index,uuid,name,memory.used,memory.total,utilization.gpu", flags):
-            index, uuid, _, used, total, util = (v.strip() for v in line.split(","))
-            used, total = gpu_number(used), gpu_number(total) or None
-            if total is not None and used is not None and used > total:
-                used = None
-            devices[uuid] = dict(index=int(index), used=used, total=total, util=gpu_number(util, 100))
-    except (OSError, ValueError, subprocess.SubprocessError):
+    """Sample load first, then resolve clients and accounts once at the end."""
+    devices = gpu_window()
+    if not devices:
         return {}, False, []
-    table_ok = bool(devices)
+    clients = defaultdict(list)
+    table_ok = True
     try:
-        for line in command("nvidia-smi", "--query-compute-apps=gpu_uuid,pid,process_name,used_gpu_memory", flags):
+        for line in command("nvidia-smi", "--query-compute-apps=gpu_uuid,pid,process_name,used_gpu_memory", CSV):
             uuid, pid, rest = line.split(",", 2)
             name, mib = rest.rsplit(",", 1)
             index = devices[uuid.strip()]["index"]
@@ -149,7 +204,7 @@ def gpu_map():
             else:
                 owners.add("unknown")
             if owner == "own":
-                own[pid].append(dict(index=i, mib=mib, util=device["util"]))
+                own[pid].append(dict(index=i, mib=mib, util=device["last_util"]))
         if "own" in owners and "other" in owners:
             device["owner"] = "shared"
         elif "own" in owners:

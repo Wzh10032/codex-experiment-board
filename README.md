@@ -24,7 +24,7 @@ codex plugin add experiment-board@experiment-tools
 <details>
 <summary>离线安装、更新和排查</summary>
 
-- **从 ZIP 安装**　下载 [v1.0.0 源码包](https://github.com/Wzh10032/codex-experiment-board/archive/refs/tags/v1.0.0.zip)，解压后在含有 `.agents` 和 `plugins` 的根目录执行 `codex plugin marketplace add "$PWD"`，再执行上面的第二条命令。请保留这个本地市场目录。
+- **从 ZIP 安装**　下载 [v1.1.0 源码包](https://github.com/Wzh10032/codex-experiment-board/archive/refs/tags/v1.1.0.zip)，解压后在含有 `.agents` 和 `plugins` 的根目录执行 `codex plugin marketplace add "$PWD"`，再执行上面的第二条命令。请保留这个本地市场目录。
 - **从 GitHub 更新**　依次执行 `codex plugin marketplace upgrade experiment-tools` 和 `codex plugin add experiment-board@experiment-tools`，再重启客户端。
 - **看不到面板**　先用 `codex plugin --help` 和 `codex mcp get experiment_board --json` 检查命令可用、服务已启用，确认桌面端和 CLI 使用同一个 Codex 数据目录，且桌面端能找到 `python3`。如果旧对话没有加载新插件，重启客户端后在新对话中打开。侧栏需要桌面客户端支持，单独的终端不能展示图形面板。
 - **移除插件**　执行 `codex plugin remove experiment-board@experiment-tools`。已保存的个人数据在插件缓存目录之外。
@@ -36,6 +36,14 @@ codex plugin add experiment-board@experiment-tools
 1. 在本机的 SSH 配置中给每台远端 Linux 主机设置一个别名，例如 `gpu-a`。先在终端确认 `ssh gpu-a` 指向正确的主机，核对主机指纹，并确保 `ssh -o BatchMode=yes gpu-a 'python3 --version'` 能免交互成功。需要 Linux 的 `/proc`、procps 的 `ps` 和 Python 3.9+。GPU 视图还需要 NVIDIA 驱动和 `nvidia-smi`。
 2. 在侧栏点击 **添加服务器**，输入别名 `gpu-a` 和远程输出目录，例如 `~/outputs`。已有配置可以用顶部的设置按钮修改。支持 1 至 8 台主机，每台配置一个输出根目录。只填 SSH 别名，不向插件提供密码或私钥。
 3. 点击 **保存** 后，按 **立即查询** 获取一次快照。没有定时轮询。查询失败时保留上次记录并标注待核实，避免误报实验结束。
+
+### 怎么读 GPU 占用
+
+每次点击 **立即查询**，每台主机只建立一次 SSH 连接。采集器立即读取一次整机 GPU 数据，之后每隔 2 秒再读一次，共 10 次，首尾相隔约 18 秒。连接和读取任务还需要一些时间。采样结束后不会继续轮询。
+
+- **填充高度** 表示整卡显存占比或 GPU 利用率的算术平均值。按 GPU UUID 分组，两项指标分别跳过无效读数。悬停可查看有效次数、均值和末次读数。没有有效值时显示「—」。
+- **颜色和用户名** 反映采样结束时能核实的进程归属。期间如果换人用卡，均值会包含之前的负载。任务详情中的进程显存取自最后的进程表。
+- 均值适合观察持续负载，短暂的峰值可能被平滑或漏采。安排新任务前请重新核对当前进程和剩余显存。
 
 ### 用模拟实验试一次
 
